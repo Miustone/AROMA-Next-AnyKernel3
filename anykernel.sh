@@ -1,19 +1,20 @@
-### AnyKernel3 Ramdisk Mod Script
-## osm0sis @ xda-developers
+### AnyKernel3 Ramdisk & Kernel Mod Script (AROMA-Next Edition)
+## Base by osm0sis @ xda-developers | AROMA-Next Integration by Miustone
+## Compatible with modern Android 10–16+ (GKI 2.0 & Non-GKI, Virtual A/B)
 
 ### AnyKernel setup
 # global properties
 properties() { '
-kernel.string=ExampleKernel by osm0sis @ xda-developers
-do.devicecheck=1
+kernel.string=MyCustomKernel (AROMA-Next + AnyKernel3)
+do.devicecheck=0
 do.modules=0
 do.systemless=1
 do.cleanup=1
 do.cleanuponabort=0
-device.name1=maguro
-device.name2=toro
-device.name3=toroplus
-device.name4=tuna
+device.name1=
+device.name2=
+device.name3=
+device.name4=
 device.name5=
 supported.versions=
 supported.patchlevels=
@@ -28,94 +29,145 @@ set_perm_recursive 0 0 755 644 $RAMDISK/*;
 set_perm_recursive 0 0 750 750 $RAMDISK/init* $RAMDISK/sbin;
 } # end attributes
 
-# boot shell variables
-BLOCK=/dev/block/platform/omap/omap_hsmmc.0/by-name/boot;
-IS_SLOT_DEVICE=0;
+# Universal modern Android 10-16+ auto-detection:
+#   BLOCK=auto           -> auto-locates boot partition across QCOM/Tensor/Exynos/MTK
+#   IS_SLOT_DEVICE=auto  -> auto-detects A/B & Virtual A/B active slot (_a / _b) or A-only
+BLOCK=auto;
+IS_SLOT_DEVICE=auto;
 RAMDISK_COMPRESSION=auto;
 PATCH_VBMETA_FLAG=auto;
 
-# import functions/variables and setup patching - see for reference (DO NOT REMOVE)
+# Import osm0sis's core AnyKernel3 library + AROMA-Next live config bridge
 . tools/ak3-core.sh;
+. tools/ak3-aroma.sh;
 
-# boot install
-dump_boot; # use split_boot to skip ramdisk unpack, e.g. for devices with init_boot ramdisk
+### Read live user selections from AROMA-Next (works in BOTH Recovery GUI & App VolKey!)
+VARIANT="$(ak3_aroma_prop variant.prop selected.0 1)"
+CPU_GOV="$(ak3_aroma_prop kernel_tuning.prop cpu_gov default)"
+IO_SCHED="$(ak3_aroma_prop kernel_tuning.prop io_sched default)"
+TCP_BBR="$(ak3_aroma_prop kernel_tuning.prop tcp_bbr 0)"
+PERMISSIVE="$(ak3_aroma_prop kernel_tuning.prop permissive 0)"
+ZRAM_EN="$(ak3_aroma_prop kernel_tuning.prop zram_en 0)"
+ZRAM_MB="$(ak3_aroma_prop zram.prop zram_mb 4096)"
 
-# init.rc
-backup_file init.rc;
-replace_string init.rc "cpuctl cpu,timer_slack" "mount cgroup none /dev/cpuctl cpu" "mount cgroup none /dev/cpuctl cpu,timer_slack";
+ak3_aroma_progress 0.15 "Preparing kernel variant..."
+case "$VARIANT" in
+  2) ak3_aroma_select_variant "ksu" ;;
+  3) ak3_aroma_select_variant "performance" ;;
+  *) ak3_aroma_select_variant "standard" ;;
+esac
 
-# init.tuna.rc
-backup_file init.tuna.rc;
-insert_line init.tuna.rc "nodiratime barrier=0" after "mount_all /fstab.tuna" "\tmount ext4 /dev/block/platform/omap/omap_hsmmc.0/by-name/userdata /data remount nosuid nodev noatime nodiratime barrier=0";
-append_file init.tuna.rc "bootscript" init.tuna;
+### Template Dry-Run Safety Guard:
+# When flashing the bare template ZIP before a kernel developer drops in an Image / zImage,
+# NEVER touch boot/init_boot or /data/adb/ — display a live dry-run summary instead!
+HAS_KERNEL_PAYLOAD=0
+for kp in "$AKHOME/Image" "$AKHOME/Image.gz" "$AKHOME/Image.lz4" \
+          "$AKHOME/Image.gz-dtb" "$AKHOME/Image.lz4-dtb" "$AKHOME/zImage" "$AKHOME/zImage-dtb"; do
+  [ -f "$kp" ] && HAS_KERNEL_PAYLOAD=1 && break
+done
 
-# fstab.tuna
-backup_file fstab.tuna;
-patch_fstab fstab.tuna /system ext4 options "noatime,barrier=1" "noatime,nodiratime,barrier=0";
-patch_fstab fstab.tuna /cache ext4 options "barrier=1" "barrier=0,nomblk_io_submit";
-patch_fstab fstab.tuna /data ext4 options "data=ordered" "nomblk_io_submit,data=writeback";
-append_file fstab.tuna "usbdisk" fstab;
+if [ "$HAS_KERNEL_PAYLOAD" = "0" ]; then
+  ak3_aroma_progress 0.40 "Template Dry-Run Mode (no kernel Image in ZIP)..."
+  ui_print " "
+  ui_print "=============================================="
+  ui_print " AROMA-Next-AnyKernel3 — TEMPLATE DRY-RUN"
+  ui_print "=============================================="
+  ui_print " No kernel Image found in ZIP / variants/."
+  ui_print " Your boot partition and /data/adb/ were NOT"
+  ui_print " modified! Drop your Image into the ZIP root"
+  ui_print " or variants/<name>/ to enable real flashing."
+  ui_print " "
+  ui_print " Live selections captured from AROMA-Next:"
+  ui_print "  • Variant:    $VARIANT"
+  ui_print "  • CPU Gov:    $CPU_GOV"
+  ui_print "  • I/O Sched:  $IO_SCHED"
+  ui_print "  • TCP BBR:    $TCP_BBR"
+  ui_print "  • Permissive: $PERMISSIVE"
+  ui_print "  • ZRAM:       enabled=$ZRAM_EN (${ZRAM_MB} MB)"
+  ui_print "=============================================="
+  sleep 1
+  ak3_aroma_progress 1.00 "Dry-Run complete (boot untouched)!"
+  exit 0
+fi
 
-write_boot; # use flash_boot to skip ramdisk repack, e.g. for devices with init_boot ramdisk
-## end boot install
+### Detect GKI 2.0 (Android 13+ with separate init_boot ramdisk) vs Classic boot ramdisk
+# On GKI 2.0 devices where init_boot exists, boot.img has no ramdisk (hdr v4) -> use split_boot / flash_boot!
+# On Android 10–12 / Non-GKI devices where boot.img holds ramdisk -> use dump_boot / write_boot!
+HAS_INIT_BOOT=0
+for cand in /dev/block/by-name/init_boot${SLOT} /dev/block/bootdevice/by-name/init_boot${SLOT}; do
+  [ -e "$cand" ] && HAS_INIT_BOOT=1 && break
+done
 
+ak3_aroma_progress 0.35 "Dumping current boot image..."
+if [ "$HAS_INIT_BOOT" = "1" ]; then
+  ui_print "- GKI 2.0 (init_boot) device detected — using split_boot / flash_boot for boot"
+  split_boot;
+else
+  dump_boot;
+fi
 
-## init_boot files attributes
-#init_boot_attributes() {
-#set_perm_recursive 0 0 755 644 $RAMDISK/*;
-#set_perm_recursive 0 0 750 750 $RAMDISK/init* $RAMDISK/sbin;
-#} # end attributes
+### Apply live cmdline patches selected in AROMA-Next
+ak3_aroma_progress 0.55 "Applying live AROMA-Next kernel parameters..."
+if [ "$PERMISSIVE" = "1" ]; then
+  ak3_aroma_cmdline_add "androidboot.selinux=permissive"
+fi
 
-# init_boot shell variables
-#BLOCK=init_boot;
-#IS_SLOT_DEVICE=1;
-#RAMDISK_COMPRESSION=auto;
-#PATCH_VBMETA_FLAG=auto;
+### Build boot-completed sysfs tuning script from user's live selections
+TWEAK_BODY=""
+if [ "$CPU_GOV" != "default" ]; then
+  TWEAK_BODY="${TWEAK_BODY}
+for g in /sys/devices/system/cpu/cpufreq/policy*/scaling_governor; do
+  [ -w \"\$g\" ] && echo '${CPU_GOV}' > \"\$g\" 2>/dev/null
+done"
+fi
 
-# reset for init_boot patching
-#reset_ak;
+if [ "$IO_SCHED" != "default" ]; then
+  TWEAK_BODY="${TWEAK_BODY}
+for q in /sys/block/sd*/queue/scheduler /sys/block/mmcblk*/queue/scheduler; do
+  [ -w \"\$q\" ] && echo '${IO_SCHED}' > \"\$q\" 2>/dev/null
+done"
+fi
 
-# init_boot install
-#dump_boot; # unpack ramdisk since it is the new first stage init ramdisk where overlay.d must go
+if [ "$TCP_BBR" = "1" ]; then
+  TWEAK_BODY="${TWEAK_BODY}
+[ -w /proc/sys/net/ipv4/tcp_congestion_control ] && echo 'bbr' > /proc/sys/net/ipv4/tcp_congestion_control 2>/dev/null"
+fi
 
-#write_boot;
-## end init_boot install
+if [ "$ZRAM_EN" = "1" ] && [ -n "$ZRAM_MB" ]; then
+  ZRAM_BYTES=$((ZRAM_MB * 1048576))
+  TWEAK_BODY="${TWEAK_BODY}
+if [ -b /dev/block/zram0 ] && [ -w /sys/block/zram0/disksize ]; then
+  swapoff /dev/block/zram0 2>/dev/null
+  echo 1 > /sys/block/zram0/reset 2>/dev/null
+  echo ${ZRAM_BYTES} > /sys/block/zram0/disksize 2>/dev/null
+  mkswap /dev/block/zram0 >/dev/null 2>&1
+  swapon /dev/block/zram0 2>/dev/null
+fi"
+fi
 
+if [ -n "$TWEAK_BODY" ]; then
+  ak3_aroma_install_boot_tweak "99-ak3-aroma-tuning" "$TWEAK_BODY"
+fi
 
-## vendor_kernel_boot shell variables
-#BLOCK=vendor_kernel_boot;
-#IS_SLOT_DEVICE=1;
-#RAMDISK_COMPRESSION=auto;
-#PATCH_VBMETA_FLAG=auto;
+### Flash boot image (preserving Magisk / KernelSU / APatch)
+ak3_aroma_progress 0.80 "Flashing kernel image..."
+if [ "$HAS_INIT_BOOT" = "1" ]; then
+  flash_boot;
+else
+  write_boot;
+fi
 
-# reset for vendor_kernel_boot patching
-#reset_ak;
+### Optional GKI 2.0 vendor_boot / vendor_kernel_boot / dtbo flashing:
+# Uncomment the blocks below if your custom kernel ships vendor_boot / vendor_kernel_boot / dtbo payloads!
+#
+# if [ -f "$AKHOME/dtb" ] || [ -d "$AKHOME/vendor_ramdisk" ]; then
+#   BLOCK=vendor_boot;
+#   IS_SLOT_DEVICE=auto;
+#   RAMDISK_COMPRESSION=auto;
+#   PATCH_VBMETA_FLAG=auto;
+#   reset_ak;
+#   split_boot;
+#   flash_boot;
+# fi
 
-# vendor_kernel_boot install
-#split_boot; # skip unpack/repack ramdisk, e.g. for dtb on devices with hdr v4 and vendor_kernel_boot
-
-#flash_boot;
-## end vendor_kernel_boot install
-
-
-## vendor_boot files attributes
-#vendor_boot_attributes() {
-#set_perm_recursive 0 0 755 644 $RAMDISK/*;
-#set_perm_recursive 0 0 750 750 $RAMDISK/init* $RAMDISK/sbin;
-#} # end attributes
-
-# vendor_boot shell variables
-#BLOCK=vendor_boot;
-#IS_SLOT_DEVICE=1;
-#RAMDISK_COMPRESSION=auto;
-#PATCH_VBMETA_FLAG=auto;
-
-# reset for vendor_boot patching
-#reset_ak;
-
-# vendor_boot install
-#dump_boot; # use split_boot to skip ramdisk unpack, e.g. for dtb on devices with hdr v4 but no vendor_kernel_boot
-
-#write_boot; # use flash_boot to skip ramdisk repack, e.g. for dtb on devices with hdr v4 but no vendor_kernel_boot
-## end vendor_boot install
-
+ak3_aroma_progress 1.00 "Kernel installation complete!"

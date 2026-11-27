@@ -1,0 +1,121 @@
+###
+# AROMA-Next-AnyKernel3 — Live Custom Kernel Configuration (aroma-config)
+# Powered by AROMA-Next-Installer (ANI) + AnyKernel3 by osm0sis
+#
+# Customize this single file to give your kernel users:
+#   - Recovery (BOOTMODE=0): Full 60-120Hz Touch GUI (AMOLED Modern + Material 3 You Icons)
+#   - Kernel Flasher Apps (BOOTMODE=1 — FKM/EXKM/Horizon): Automatic Volume Key Selector!
+###
+
+ini_set("rom_name",    "MyCustomKernel");
+ini_set("rom_version", "v1.0 (GKI 2.0 / AnyKernel3)");
+ini_set("rom_author",  "YourName");
+ini_set("rom_device",  "Universal Android 10-16+");
+ini_set("rom_date",    "2026");
+
+#-- Modern Typography & AMOLED Theme with Pixel Blue Accent
+fontresload("0", "ttf/GoogleSans-Regular.ttf;ttf/Roboto-Regular.ttf;ttf/DroidSansFallback.ttf;", "12");
+fontresload("1", "ttf/GoogleSans-Regular.ttf;ttf/Roboto-Regular.ttf;ttf/DroidSansFallback.ttf;", "14");
+theme("amoled");
+
+#-- Step 1: Welcome Screen
+viewbox(
+    "Custom Kernel Installer",
+    "Welcome to <b>MyCustomKernel</b> powered by <b>AnyKernel3 + AROMA-Next</b>\n\n" +
+    "<b>Supported Targets:</b>\n" +
+    "• Android 10–16+ (GKI 2.0 & Non-GKI)\n" +
+    "• Virtual A/B & Legacy A/B / A-Only Slots\n" +
+    "• Magisk, KernelSU & APatch Ramdisk Preservation\n\n" +
+    "<b>Active Mode:</b> " + iif(is_volkey() == "1", "Volume Key Mode (App Flasher)", "Touch GUI (Recovery)") +
+    iif(ini_get("slot") != "", "  •  <b>Slot:</b> " + ini_get("slot"), "") + "\n\n" +
+    "<i>Tap Next to configure your kernel live before flashing.</i>",
+    "@welcome"
+);
+
+#-- Step 2: Kernel Variant Selection (optional multi-variant builds in variants/<name>/)
+selectbox(
+    "Kernel Build Variant",
+    "Choose which kernel build variant to flash (if your ZIP bundles variants in variants/<name>/):",
+    "@install",
+    "variant.prop",
+    "Standard (Recommended)", "Balanced daily-driver build (default Image in ZIP root)", 1,
+    "KernelSU-Next Built-in", "Kernel build with embedded KernelSU support",             0,
+    "Performance / Overclock","Higher frequency tables & aggressive scheduling",           0
+);
+
+#-- Step 3: Live Kernel & Scheduler Tuning (Mixed Radio + Checkbox Form)
+form(
+    "Kernel & Scheduler Tuning",
+    "Configure boot-time kernel parameters applied automatically via overlay.d / service.d:",
+    "@customize",
+    "kernel_tuning.prop",
+    "cpu_gov",    "CPU Governor",               "",                                            "group",
+      "default",  "Keep Kernel Default",        "Do not override default governor",            "select.selected",
+      "schedutil","schedutil",                  "Balanced energy-aware scheduler governor",    "select",
+      "walt",     "walt (Qualcomm/Pixel)",      "Window-Assisted Load Tracking",               "select",
+      "performance","performance",              "Maximum clocks at all times (high battery)",  "select",
+    "io_sched",   "I/O Scheduler",              "",                                            "group",
+      "default",  "Keep Kernel Default",        "Use kernel's default block scheduler",        "select.selected",
+      "mq-deadline","mq-deadline",              "Low-latency deadline scheduler",              "select",
+      "kyber",    "kyber",                      "Fast I/O queue latency tuning",               "select",
+      "none",     "none (NVMe/UFS Direct)",     "Minimal CPU overhead for fast UFS 3.1/4.0",   "select",
+    "net_tweaks", "Network & Boot Flags",       "",                                            "group",
+      "tcp_bbr",  "Enable TCP BBR",             "Google BBR congestion control (if supported)","check.checked",
+      "permissive","Boot SELinux Permissive",   "Adds androidboot.selinux=permissive cmdline", "check",
+      "zram_en",  "Configure Custom ZRAM Size", "Tune ZRAM swap capacity on the next screen",  "check.checked"
+);
+
+#-- Step 4: Interactive ZRAM Size Slider (only shown if Custom ZRAM enabled!)
+if prop("kernel_tuning.prop", "zram_en") == "1" then
+    slider(
+        "ZRAM Swap Capacity",
+        "Drag the slider or use - / + to set your preferred ZRAM swap size:",
+        "@personalize",
+        "zram.prop",
+        "zram_mb",
+        "1024",
+        "8192",
+        "512",
+        "4096",
+        "MB"
+    );
+endif;
+
+#-- Step 5: Flash Confirmation Summary
+ini_set("text_next", "Flash Kernel");
+viewbox(
+    "Ready to Flash",
+    "Review your live kernel configuration:\n\n" +
+    "• <b>Variant:</b> " +
+        iif(prop("variant.prop", "selected.0") == "2", "KernelSU-Next",
+        iif(prop("variant.prop", "selected.0") == "3", "Performance / OC", "Standard")) + "\n" +
+    "• <b>CPU Governor:</b> " + prop("kernel_tuning.prop", "cpu_gov") + "\n" +
+    "• <b>I/O Scheduler:</b> " + prop("kernel_tuning.prop", "io_sched") + "\n" +
+    "• <b>TCP BBR:</b> " + iif(prop("kernel_tuning.prop", "tcp_bbr") == "1", "Enabled", "Default") + "\n" +
+    "• <b>SELinux Permissive:</b> " + iif(prop("kernel_tuning.prop", "permissive") == "1", "Yes", "No (Enforcing)") + "\n" +
+    "• <b>ZRAM Size:</b> " + iif(prop("kernel_tuning.prop", "zram_en") == "1", prop("zram.prop", "zram_mb") + " MB", "Kernel Default") + "\n\n" +
+    "Press <b>Flash Kernel</b> to invoke AnyKernel3 now.",
+    "@confirm"
+);
+
+#-- Step 6: Run AnyKernel3 Backend (update-binary-installer -> anykernel.sh)
+ini_set("text_next", "Next >");
+install(
+    "Flashing Kernel (AnyKernel3)",
+    "Repacking boot image and applying your live AROMA-Next kernel settings...",
+    "@install",
+    "AnyKernel3 finished! You can review or save the flash log below."
+);
+
+#-- Step 7: Complete + Optional Reboot
+ini_set("text_next", "Finish");
+if checkviewbox(
+    "Kernel Flashed!",
+    "<b>MyCustomKernel</b> has been flashed via <b>AnyKernel3 + AROMA-Next</b>.\n\n" +
+    "Your active slot and Magisk/KernelSU ramdisk have been preserved.",
+    "@confirm",
+    "Reboot device now",
+    "0"
+) == "1" then
+    reboot("onfinish");
+endif;
