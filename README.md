@@ -77,25 +77,43 @@ Let your kernel users pick build variants, CPU governors, I/O schedulers, TCP BB
 
 ---
 
+## Zero-Bloat CI Magic (`Miustone/aroma-next-action@v1`)
+
+Notice how **clean and tiny** this repository is? There are **zero ~6 MB `ANI` binaries, zero fonts, and zero theme PNGs committed to Git** — `META-INF/com/google/android/` contains only the 4 authentic AnyKernel3 + `aroma-config` files!
+
+```text
+  This Tiny Repo (AnyKernel3 + aroma-config)    Miustone/AROMA-Next-Installer (Release)
+  ├─ anykernel.sh + tools/ak3-aroma.sh          ├─ arm64-v8a & armeabi-v7a ANI+ANF binaries
+  ├─ META-INF/.../aroma-config                  ├─ AMOLED Modern + 7 Classic Themes
+  └─ Your kernel Image / variants/              └─ 17 Material 3 Icons + 7 SIL OFL Fonts
+                         │                                       │
+                         └──────────────────┬────────────────────┘
+                                            ▼
+                      [ Miustone/aroma-next-action@v1 (template: anykernel3) ]
+                                            │
+                                            ▼
+                  dist/AROMA-Next-AnyKernel3.zip  (Full Touch GUI + VolKey + ANF!)
+```
+
+- **Zero Binary Bloat in Git:** 277 upstream `ANI` binaries & UI assets are fetched on the fly during CI (`.github/workflows/release.yml`) or cached locally in `.aroma-cache/` by `build.py`.
+- **Automatic `ANI` & `ANF` Upgrades:** Every time `AROMA-Next-Installer` ships a new display fix, Material 3 UI upgrade, or `ANF` tool, your next kernel release automatically gets it with zero manual file copying!
+- **Your Overrides Always Win:** `aroma-next-action` lays down the `ANI` base first and overlays your repository on top — preserving your authentic `osm0sis/AnyKernel3` `update-binary-installer`, custom `aroma-config`, and any custom splash/icons you add.
+
+---
+
 ## Quick Start for Kernel Developers
 
 1. **Drop your compiled kernel image** (`Image`, `Image.gz`, `Image.lz4`, `Image.gz-dtb`, `dtb`, `dtbo.img`) into the repository root — or place multiple variants in `variants/standard/`, `variants/ksu/`, `variants/performance/`.
 2. **Edit `anykernel.sh`:** Set `kernel.string`, `do.devicecheck`, `device.name1..5`, and uncomment `vendor_boot` / `vendor_kernel_boot` / `dtbo` blocks if needed.
 3. **Customize `META-INF/com/google/android/aroma-config`:** Tailor the wizard screens, `form(...)` options, and `slider(...)` ranges to your kernel's features.
-4. **Build your flashable ZIP locally:**
-   ```bash
-   python build.py -o dist/MyCustomKernel-AROMA.zip
-   ```
-   **Or package automatically in GitHub Actions with [`Miustone/aroma-next-action@v1`](https://github.com/Miustone/aroma-next-action):**
-   ```yaml
-   - uses: Miustone/aroma-next-action@v1
-     with:
-       source_dir: .
-       template: anykernel3
-       architectures: arm64
-       output_zip: dist/MyCustomKernel-AROMA.zip
-       github_token: ${{ secrets.GITHUB_TOKEN }}
-   ```
+4. **Push & Release (Automatic CI) — or build locally:**
+   - **GitHub Actions (Built-In!):** Push a commit or tag `v*` — `.github/workflows/release.yml` automatically runs [`Miustone/aroma-next-action@v1`](https://github.com/Miustone/aroma-next-action), verifies ZIP integrity, permissions, LF endings & `sh -n`, and publishes the ready-to-flash ZIP + `SHA256SUMS.txt`!
+   - **Local Build (auto-fetches & caches `ANI` into `.aroma-cache/`):**
+     ```bash
+     python build.py -o dist/MyCustomKernel-AROMA.zip
+     # Offline build with a local AROMA-Next-Installer.zip:
+     python build.py --aroma-zip /path/to/AROMA-Next-Installer.zip -o dist/MyCustomKernel-AROMA.zip
+     ```
 
 ---
 
