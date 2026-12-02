@@ -1,6 +1,10 @@
 # AROMA-Next-AnyKernel3
 
-**Live interactive custom kernel installer template** combining **[osm0sis/AnyKernel3](https://github.com/osm0sis/AnyKernel3)** with **[AROMA-Next-Installer (`ANI`)](https://github.com/Miustone/AROMA-Next-Installer)** & **[AROMA-Next-Filemanager (`ANF`)](https://github.com/Miustone/AROMA-Next-Installer)** — supporting all modern **Android 10–16+**, **GKI 2.0**, **Non-GKI**, and **Virtual A/B** kernels!
+> [!IMPORTANT]
+> **🚀 FULL TOUCH GUI EVERYWHERE — Bye-bye Volume-Key menus! (`ANI V26.12-RC4`)**
+> Flash **ANY** ANI ZIP (Modules, **AnyKernel3 Kernels**, Demo, ANF Filemanager, DFE+RO2RW) directly inside **Magisk, KernelSU & APatch Manager**, Kernel Flasher Apps, or **Custom Recovery** — opens the **exact same 60–120Hz Material 3 Touch GUI + Stereo Speaker Audio**, with **1-Tap Recovery Handover** (`openrecoveryscript` + preset replay) for live partition writes and zero leftover stub modules! *(Automatic Volume-Key fallback on Android <10 / headless)*
+
+**Live interactive custom kernel installer template** combining **[osm0sis/AnyKernel3](https://github.com/osm0sis/AnyKernel3)** with **[AROMA-Next-Installer (`ANI`)](https://github.com/Miustone/AROMA-Next-Installer)** & **[AROMA-Next-Filemanager (`ANF`)](https://github.com/Miustone/AROMA-Next-Installer)** — supporting all modern **Android 10–17+**, **GKI 2.0**, **Non-GKI**, and **Virtual A/B** kernels!
 
 Let your kernel users pick build variants, CPU governors, I/O schedulers, TCP BBR, SELinux mode, and **ZRAM swap size (via the interactive `slider(...)` control)** live while flashing — from **one** `aroma-config` that works in **both** Custom Recovery (`BOOTMODE=0`) and Kernel Flasher Apps (`BOOTMODE=1`)!
 
@@ -65,7 +69,7 @@ Let your kernel users pick build variants, CPU governors, I/O schedulers, TCP BB
 - **Built-In Template Dry-Run Safety Guard:** Flashing the bare template ZIP before dropping in a compiled kernel `Image` / `zImage` automatically runs in **safe Dry-Run mode** (leaves `boot` / `init_boot` and `/data/adb/` 100% untouched while printing all captured live selections!). As soon as you drop your `Image` into the root or `variants/<name>/`, real flashing activates automatically.
 - **Universal Single Config (`BOOTMODE=0` + `BOOTMODE=1` — Full Touch GUI Everywhere!):**
   - **Custom Recovery (TWRP / OrangeFox / PitchBlack / SHRP / AERA / LOS):** Full 60–120Hz Material 3 Touch GUI (`ANI`) with **AMOLED Modern** theme (Monochrome White default + 8 Live Accent Colors), **17 redesigned icons**, **Top Status Bar**, interactive **`slider(...)`** control, **Full-Screen Landscape Rotation**, and built-in **ANF** (`3-Dot → Filemanager`).
-  - **Kernel Flasher & Root Apps (`BOOTMODE=1` — Android 10–17+):** Automatically launches the **exact same 60–120Hz Material 3 Touch GUI + Stereo Speaker Audio** directly over Android via `ANI V26.12-RC3` (`SurfaceControl` + `AudioTrack` + exclusive `EVIOCGRAB` touch capture), with zero-failure automatic fallback to the native **Volume Key Selector** on Android <10 / headless!
+  - **Magisk / KernelSU / APatch & Kernel Flasher Apps (`BOOTMODE=1` — Android 10–17+):** Automatically launches the **exact same 60–120Hz Material 3 Touch GUI + Stereo Speaker Audio** directly over Android via `ANI V26.12-RC4` (`SurfaceControl` + `AudioTrack` + exclusive `EVIOCGRAB` touch capture + Universal Root-App Bridge), with zero-failure automatic fallback to the native **Volume Key Selector** on Android <10 / headless!
   - **Unattended / OTA Mode:** Set `AROMA_SKIP_UI=1` or pass `AROMA_PRESET=/path/to/preset.prop` to flash with zero prompts.
 - **Modern Android 10–16+ GKI 2.0 Ready:** `anykernel.sh` automatically detects `init_boot` (GKI 2.0 header v4 `split_boot`/`flash_boot`) vs classic `boot` ramdisk (`dump_boot`/`write_boot`), auto-detects `BLOCK=auto` & `IS_SLOT_DEVICE=auto`, and installs boot-time sysfs tweaks cleanly to `/data/adb/service.d/` and/or `overlay.d/`.
 - **Clean Helper Library (`tools/ak3-aroma.sh`):**
